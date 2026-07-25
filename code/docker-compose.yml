@@ -1,0 +1,116 @@
+services:
+  web-api:
+    image: ${DOCKER_REGISTRY-}webapi
+    container_name: web-api
+    build:
+      context: .
+      dockerfile: src/Web.Api/Dockerfile
+    environment:
+      - OpenSearch__Uri=http://opensearch:9200
+      - Redis__ConnectionString=redis:6379
+      - ConnectionStrings__ReadReplica=Host=postgres-replica;Port=5432;Database=customers-db;Username=postgres;Password=postgres;Include Error Detail=true
+    ports:
+      - 5000:8080
+      - 5001:8081
+    depends_on:
+      - postgres
+      - postgres-replica
+      - seq
+      - opensearch
+      - redis
+
+  postgres:
+    image: postgres:17
+    container_name: postgres
+    command: postgres -c wal_level=logical -c max_replication_slots=10 -c max_wal_senders=10
+    environment:
+      - POSTGRES_DB=customers-db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    volumes:
+      - ./.containers/postgres:/var/lib/postgresql/data
+    ports:
+      - 5432:5432
+
+  postgres-replica:
+    image: postgres:17
+    container_name: postgres-replica
+    environment:
+      - POSTGRES_DB=customers-db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    volumes:
+      - ./.containers/postgres-replica:/var/lib/postgresql/data
+    ports:
+      - 5433:5432
+
+  seq:
+    image: datalust/seq:2024.3
+    container_name: seq
+    environment:
+      - ACCEPT_EULA=Y
+    volumes:
+      - ./.containers/seq:/data
+    ports:
+      - 5050:80
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.6
+    container_name: opensearch
+    environment:
+      - discovery.type=single-node
+      - DISABLE_SECURITY_PLUGIN=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    volumes:
+      - ./.containers/opensearch:/usr/share/opensearch/data
+    ports:
+      - 9200:9200
+
+  redis:
+    image: redis:8.8.0
+    container_name: redis
+    volumes:
+      - ./.containers/redis:/data
+    ports:
+      - 6379:6379
+
+  rabbitmq:
+    image: rabbitmq:4.3.3-management
+    container_name: rabbitmq
+    volumes:
+      - ./.containers/rabbitmq:/var/lib/rabbitmq
+    ports:
+      - 5672:5672
+      - 15672:15672
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  worker:
+    image: ${DOCKER_REGISTRY-}worker
+    container_name: worker
+    build:
+      context: .
+      dockerfile: src/Worker/Dockerfile
+    environment:
+      - ConnectionStrings__Database=Host=postgres;Port=5432;Database=customers-db;Username=postgres;Password=postgres;Include Error Detail=true
+      - OpenSearch__Uri=http://opensearch:9200
+      - Redis__ConnectionString=redis:6379
+      - RabbitMq__Uri=amqp://guest:guest@rabbitmq:5672
+      - Outbox__PollIntervalSeconds=2
+      - Search__FullSyncIntervalMinutes=10
+      - Search__ReconciliationIntervalSeconds=10
+      - Search__ReconciliationBatchSize=1000
+    ports:
+      - 5010:8080
+    depends_on:
+      postgres:
+        condition: service_started
+      opensearch:
+        condition: service_started
+      redis:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy

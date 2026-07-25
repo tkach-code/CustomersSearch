@@ -1,0 +1,234 @@
+name: searchtool-scaled
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: postgres
+    command: postgres -c wal_level=logical -c max_replication_slots=10 -c max_wal_senders=10
+    environment:
+      - POSTGRES_DB=customers-db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    volumes:
+      - ./.containers/postgres:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d customers-db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-replica:
+    container_name: postgres-replica
+    image: postgres:17
+    environment:
+      - POSTGRES_DB=customers-db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    volumes:
+      - ./.containers/postgres-replica:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d customers-db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  seq:
+    image: datalust/seq:2024.3
+    container_name: seq
+    environment:
+      - ACCEPT_EULA=Y
+    volumes:
+      - ./.containers/seq:/data
+    ports:
+      - "5050:80"
+
+  migrator:
+    image: searchtool-webapi
+    container_name: migrator
+    build:
+      context: .
+      dockerfile: src/Web.Api/Dockerfile
+    restart: "no"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - Database__MigrateAndExit=true
+      - ConnectionStrings__Database=Host=postgres;Port=5432;Database=customers-db;Username=postgres;Password=postgres;Include Error Detail=true
+      - ConnectionStrings__ReadReplica=Host=postgres-replica;Port=5432;Database=customers-db;Username=postgres;Password=postgres;Include Error Detail=true
+      - Replication__PrimaryConnectionString=host=postgres port=5432 dbname=customers-db user=postgres password=postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+      postgres-replica:
+        condition: service_healthy
+
+  web-api:
+    image: searchtool-webapi
+    build:
+      context: .
+      dockerfile: src/Web.Api/Dockerfile
+    deploy:
+      replicas: 3
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_HTTP_PORTS=8080
+      - Database__ApplyMigrationsOnStartup=false
+      - ConnectionStrings__Database=Host=postgres;Port=5432;Database=customers-db;Username=postgres;Password=postgres;Include Error Detail=true
+      - ConnectionStrings__ReadReplica=Host=postgres-replica;Port=5432;Database=customers-db;Username=postgres;Password=postgres;Include Error Detail=true
+      - OpenSearch__Uri=http://opensearch:9200
+      - Redis__ConnectionString=redis:6379
+      - Serilog__WriteTo__1__Args__ServerUrl=http://seq:5341
+      - RateLimiting__Global__PermitLimit=2000
+      - RateLimiting__Global__WindowInSeconds=60
+      - RateLimiting__Authentication__PermitLimit=1000
+      - RateLimiting__Authentication__WindowInSeconds=60
+    depends_on:
+      postgres:
+        condition: service_healthy
+      postgres-replica:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+      seq:
+        condition: service_started
+      redis:
+        condition: service_started
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.webapi.rule=PathPrefix(`/`)
+      - traefik.http.routers.webapi.entrypoints=web
+      - traefik.http.services.webapi.loadbalancer.server.port=8080
+      - traefik.http.services.webapi.loadbalancer.healthcheck.path=/health
+      - traefik.http.services.webapi.loadbalancer.healthcheck.interval=10s
+      - traefik.http.routers.webapi.middlewares=api-ratelimit,served-by
+      - traefik.http.middlewares.api-ratelimit.ratelimit.average=6000
+      - traefik.http.middlewares.api-ratelimit.ratelimit.burst=1000
+      - traefik.http.middlewares.api-ratelimit.ratelimit.period=1m
+      - traefik.http.middlewares.served-by.headers.customresponseheaders.X-Served-By=traefik
+
+  traefik:
+    image: traefik:v3
+    container_name: traefik
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --api.dashboard=true
+      - --api.insecure=true
+      - --metrics.prometheus=true
+      - --metrics.prometheus.addEntryPointsLabels=true
+      - --metrics.prometheus.addRoutersLabels=true
+      - --metrics.prometheus.addServicesLabels=true
+      - --accesslog=true
+      - --accesslog.format=json
+    ports:
+      - "6000:80"
+      - "6001:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      web-api:
+        condition: service_started
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=24h
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./.containers/prometheus:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      traefik:
+        condition: service_started
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    container_name: grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/dashboards:ro
+      - ./.containers/grafana:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_started
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.6
+    container_name: opensearch
+    environment:
+      - discovery.type=single-node
+      - DISABLE_SECURITY_PLUGIN=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    volumes:
+      - ./.containers/opensearch:/usr/share/opensearch/data
+    ports:
+      - 9200:9200
+
+  redis:
+    image: redis:8.8.0
+    container_name: redis
+    volumes:
+      - ./.containers/redis:/data
+    ports:
+      - 6379:6379
+
+  rabbitmq:
+    image: rabbitmq:4.3.3-management
+    container_name: rabbitmq
+    volumes:
+      - ./.containers/rabbitmq:/var/lib/rabbitmq
+    ports:
+      - 5672:5672
+      - 15672:15672
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  worker:
+    image: searchtool-worker
+    container_name: worker
+    build:
+      context: .
+      dockerfile: src/Worker/Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__Database=Host=postgres;Port=5432;Database=customers-db;Username=postgres;Password=postgres;Include Error Detail=true
+      - OpenSearch__Uri=http://opensearch:9200
+      - Redis__ConnectionString=redis:6379
+      - RabbitMq__Uri=amqp://guest:guest@rabbitmq:5672
+      - Serilog__WriteTo__1__Args__ServerUrl=http://seq:5341
+      - Outbox__PollIntervalSeconds=60
+      - Search__FullSyncIntervalMinutes=60
+      - Search__ReconciliationIntervalSeconds=60
+      - Search__ReconciliationBatchSize=1000
+    ports:
+      - "5010:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+      seq:
+        condition: service_started
+      opensearch:
+        condition: service_started
+      redis:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy

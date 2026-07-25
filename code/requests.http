@@ -1,0 +1,372 @@
+@baseUrl = http://localhost:5000
+@userId = 755b37e4-3a16-4424-93f6-3f8e1491da80
+@todoId = {{$guid}}
+@tenantId = acef37ac-631b-4ed3-b846-e12a7aac4cb7
+@personId = {{$guid}}
+@companyId = {{$guid}}
+@schoolId = {{$guid}}
+@governmentId = {{$guid}}
+
+### Variables (Update these after registering/logging in)
+@accessToken = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJkZXZlbG9wZXJzIiwiaXNzIjoiY3VzdG9tZXJzLWFwaSIsImV4cCI6MTc4NDM3NDg3OSwic3ViIjoiNzU1YjM3ZTQtM2ExNi00NDI0LTkzZjYtM2Y4ZTE0OTFkYTgwIiwiZW1haWwiOiJ0ZXN0QGV4YW1wbGUuY29tIiwiaWF0IjoxNzg0MzcxMjc5LCJuYmYiOjE3ODQzNzEyNzl9.O1uTRQoO1B2lkGL1NhhhXK1zWHT1W2JA4vJrpe73BGI
+@refreshToken = aRwSDjkVgCqDbwEt3G2/3M78jBh5C/rFiTJTLSrRkLg=
+
+
+### Health check (no authentication required)
+GET {{baseUrl}}/health
+
+
+### Register a new user
+POST {{baseUrl}}/users/register
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "firstName": "John",
+  "lastName": "Doe",
+  "password": "SecurePassword123!"
+}
+
+###
+
+### Login
+POST {{baseUrl}}/users/login
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "password": "SecurePassword123!"
+}
+
+###
+
+### Refresh access token
+POST {{baseUrl}}/users/refresh-token
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+###
+
+### Get user by ID (requires permission: users:access)
+GET {{baseUrl}}/users/{{userId}}
+Authorization: Bearer {{accessToken}}
+
+
+### Get all todos for a user
+GET {{baseUrl}}/todos?userId={{userId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Get todo by ID
+GET {{baseUrl}}/todos/{{todoId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Create a new todo
+POST {{baseUrl}}/todos
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "userId": "{{userId}}",
+  "description": "Complete project documentation",
+  "dueDate": "2026-12-31T23:59:59",
+  "labels": ["work", "documentation", "high-priority"],
+  "priority": 1
+}
+
+###
+
+### Update a todo
+PUT {{baseUrl}}/todos/{{todoId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "description": "Updated: Complete project documentation and review"
+}
+
+###
+
+### Complete a todo
+PUT {{baseUrl}}/todos/{{todoId}}/complete
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Copy a todo
+POST {{baseUrl}}/todos/{{todoId}}/copy
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "userId": "{{userId}}",
+  "todoId": "{{todoId}}"
+}
+
+###
+
+### Delete a todo
+DELETE {{baseUrl}}/todos/{{todoId}}
+Authorization: Bearer {{accessToken}}
+
+
+### Search customers (v1 - naive UNION query across type tables)
+GET {{baseUrl}}/customers/search-v1?tenantId={{tenantId}}&searchTerm=John
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Search customers (v2 - filtered per-type query)
+GET {{baseUrl}}/customers/search-v2?tenantId={{tenantId}}&searchTerm=John
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Search customers (v3 - denormalized read model)
+GET {{baseUrl}}/customers/search-v3?tenantId={{tenantId}}&searchTerm=John
+Authorization: Bearer {{accessToken}}
+
+###
+
+
+### Get all persons for a tenant
+GET {{baseUrl}}/customers/persons?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Get person by ID
+GET {{baseUrl}}/customers/persons/{{personId}}?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Create a person
+POST {{baseUrl}}/customers/persons
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "tenantId": "{{tenantId}}",
+  "status": "Active",
+  "firstName": "Ada",
+  "middleName": null,
+  "lastName": "Lovelace",
+  "dateOfBirth": "1990-01-01",
+  "countryOfResidence": "GBR",
+  "emailAddress": "ada@example.com",
+  "telephone": "+441234567890",
+  "nationalIdentificationNumber": null
+}
+
+###
+
+### Update a person
+PUT {{baseUrl}}/customers/persons/{{personId}}?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": "Active",
+  "firstName": "Ada",
+  "middleName": null,
+  "lastName": "Lovelace-Byron",
+  "dateOfBirth": "1990-01-01",
+  "countryOfResidence": "GBR",
+  "emailAddress": "ada.byron@example.com",
+  "telephone": "+441234567890",
+  "nationalIdentificationNumber": null
+}
+
+###
+
+### Delete a person
+DELETE {{baseUrl}}/customers/persons/{{personId}}?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+
+
+### Get all companies for a tenant
+GET {{baseUrl}}/customers/companies?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Get company by ID
+GET {{baseUrl}}/customers/companies/{{companyId}}?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Create a company
+POST {{baseUrl}}/customers/companies
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "tenantId": "{{tenantId}}",
+  "status": "Active",
+  "registeredName": "Acme Ltd",
+  "tradingName": "Acme",
+  "annualRevenue": 1000000.50,
+  "registrationNumber": "REG-12345",
+  "countryOfRegistration": "GBR",
+  "email": "contact@acme.example.com",
+  "telephone": "+441234567890"
+}
+
+###
+
+### Update a company
+PUT {{baseUrl}}/customers/companies/{{companyId}}?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": "Active",
+  "registeredName": "Acme Holdings Ltd",
+  "tradingName": "Acme",
+  "annualRevenue": 1500000.00,
+  "registrationNumber": "REG-12345",
+  "countryOfRegistration": "GBR",
+  "email": "contact@acme.example.com",
+  "telephone": "+441234567890"
+}
+
+###
+
+### Delete a company
+DELETE {{baseUrl}}/customers/companies/{{companyId}}?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+
+
+### Get all schools for a tenant
+GET {{baseUrl}}/customers/schools?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Get school by ID
+GET {{baseUrl}}/customers/schools/{{schoolId}}?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Create an School
+POST {{baseUrl}}/customers/schools
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "tenantId": "{{tenantId}}",
+  "status": "Active",
+  "name": "Test University",
+  "studentsNumber": 12000,
+  "country": "GBR",
+  "city": "London",
+  "foundedYear": 1900,
+  "accreditationStatus": "Accredited",
+  "website": "https://test-university.example.com"
+}
+
+###
+
+### Update an School
+PUT {{baseUrl}}/customers/schools/{{schoolId}}?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": "Active",
+  "name": "Test University",
+  "studentsNumber": 13500,
+  "country": "GBR",
+  "city": "London",
+  "foundedYear": 1900,
+  "accreditationStatus": "Accredited",
+  "website": "https://test-university.example.com"
+}
+
+###
+
+### Delete an School
+DELETE {{baseUrl}}/customers/schools/{{schoolId}}?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+
+
+### Get all government institutions for a tenant
+GET {{baseUrl}}/customers/governments?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Get government institution by ID
+GET {{baseUrl}}/customers/governments/{{governmentId}}?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+
+###
+
+### Create a government institution
+POST {{baseUrl}}/customers/governments
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "tenantId": "{{tenantId}}",
+  "status": "Active",
+  "name": "Department of Testing",
+  "country": "GBR",
+  "department": "Testing",
+  "city": "London",
+  "region": "Greater London",
+  "establishedYear": 1950,
+  "jurisdictionLevel": "National",
+  "website": "https://dept-testing.example.gov"
+}
+
+###
+
+### Update a government institution
+PUT {{baseUrl}}/customers/governments/{{governmentId}}?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": "Active",
+  "name": "Department of Testing and Quality",
+  "country": "GBR",
+  "department": "Testing and Quality",
+  "city": "London",
+  "region": "Greater London",
+  "establishedYear": 1950,
+  "jurisdictionLevel": "National",
+  "website": "https://dept-testing.example.gov"
+}
+
+###
+
+### Delete a government institution
+DELETE {{baseUrl}}/customers/governments/{{governmentId}}?tenantId={{tenantId}}
+Authorization: Bearer {{accessToken}}
+
+
+### 1. Register a new user
+
+### 2. Login to get access token
+
+### 3. Create a todo
+
+### 4. Get all todos
+
+### 5. Update the todo
+
+### 6. Complete the todo
+
+### 7. Copy the todo
+
+### 8. Delete the todo

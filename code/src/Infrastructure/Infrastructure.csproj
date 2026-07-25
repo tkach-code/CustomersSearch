@@ -1,0 +1,42 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />
+    <PackageReference Include="EFCore.NamingConventions" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="OpenSearch.Client" />
+    <PackageReference Include="RabbitMQ.Client" />
+    <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
+    <PackageReference Include="ZiggyCreatures.FusionCache" />
+    <PackageReference Include="ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis" />
+    <PackageReference Include="ZiggyCreatures.FusionCache.Serialization.SystemTextJson" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Application\Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Database\Scripts\CustomersDatabase.sql" />
+    <EmbeddedResource Include="Database\Scripts\SearchReadModelSchema.sql" />
+    <EmbeddedResource Include="Database\Scripts\SearchReadModelBackfill.sql" />
+    <EmbeddedResource Include="Database\Scripts\SearchReadModelRebuild.sql" />
+    <EmbeddedResource Include="Database\Scripts\SearchReadModelTrgmIndex.sql" />
+    <EmbeddedResource Include="Database\Scripts\SearchReadModelTsvectorColumn.sql" />
+    <EmbeddedResource Include="Database\Scripts\CustomerEventsSchema.sql" />
+    <EmbeddedResource Include="Database\Scripts\CustomerEventsTriggers.sql" />
+    <EmbeddedResource Include="Database\Scripts\CustomerEventsPublication.sql" />
+    <EmbeddedResource Include="Database\Scripts\CustomerEventsReplicaSchema.sql" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<InternalsVisibleTo Include="ArchitectureTests" />
+	<InternalsVisibleTo Include="IntegrationTests" />
+	<InternalsVisibleTo Include="Worker" />
+  </ItemGroup>
+
+</Project>
